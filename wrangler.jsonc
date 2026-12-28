@@ -1,29 +1,25 @@
 {
-  // Principal informations
-  "name": "worker_name",
+  "name": "luma-client-worker",
   "main": "src/index.ts",
   "compatibility_date": "2026-07-19",
-  "workers_dev": true,
+  "preview_urls": false,
+  "workers_dev": false,
   "compatibility_flags": ["nodejs_compat"],
-
-  // Static site
-  "assets": {
-    "directory": "./src/frontend",
-    "binding": "ASSETS"
-  },
-
-  // Observability
+  "ai": { "binding": "AI" },
+  "services": [{ "binding": "AI_CLIENT", "service": "ai-client-worker" }],
+  "d1_databases": [{
+    "binding": "LUMA_DB",
+    "database_name": "luma_data",
+    "database_id": "__D1_ID_luma_data__"
+  }],
+  "vectorize": [{
+    "binding": "LUMA_VECTORIZE",
+    "index_name": "lumaris-luma"
+  }],
   "observability": {
     "enabled": true,
-    "head_sampling_rate": 1,
-    "logs": {
-      "enabled": true,
-      "head_sampling_rate": 1,
-      "invocation_logs": true
-    },
-    "traces": {
-      "enabled": true,
-      "head_sampling_rate": 1
-    }
+    "head_sampling_rate": 0.2,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false }
   }
 }
