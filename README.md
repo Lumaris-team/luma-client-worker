@@ -19,3 +19,13 @@ Le worker n’expose pas de route publique (`workers_dev: false`) et se joint un
 - `POST /record`: enregistre seulement une confirmation vocale générée après une proposition vérifiée.
 
 Voir [`docs/LUMA.md`](docs/LUMA.md) pour le protocole et le cycle des tours.
+
+## Développement
+
+```sh
+npm ci
+npm run check
+npm run build
+```
+
+`npm run build` compile le Worker en mode Wrangler `--dry-run`; il ne déploie rien. Le service n’a pas d’assets publics.

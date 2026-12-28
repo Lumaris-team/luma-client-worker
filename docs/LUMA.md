@@ -16,7 +16,7 @@ Le modèle ne reçoit jamais la chaîne SQL. Les suppressions, permissions, secr
 
 ## Conversation et mémoire
 
-- `luma_messages` conserve une conversation unique sur le compte client. Le contexte récent est borné à huit messages; Vectorize peut rappeler au plus trois extraits courts.
+- `luma_messages` conserve une conversation unique sur le compte client. Le contexte récent est borné à six messages de 1 200 caractères; Vectorize peut rappeler au plus trois extraits de 500 caractères.
 - `luma_turns` conserve l’état technique du tour en cours et est purgée après deux jours.
 - `luma_pending_actions` conserve une proposition pendant cinq minutes, puis les demandes expirées et anciennes sont purgées.
 - La remise à zéro efface les messages, étapes, demandes et vecteurs de la conversation.

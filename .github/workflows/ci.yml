@@ -6,51 +6,18 @@ on:
   push:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 jobs:
-  test:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      
-      - name: Run tests
-        run: |
-          echo "Running tests..."
-          # Add your test command here
-          # npm test
-          # pytest
-          # go test ./...
-
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      
-      - name: Lint
-        run: |
-          echo "Running linter..."
-          # Add your lint command here
-          # npm run lint
-          # flake8
-          # golangci-lint run
-
-  security:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      
-      - name: Security scan
-        run: |
-          echo "Running security scan..."
-          # Add security scanning here
-          # npm audit
-          # snyk test
-          # trivy fs .
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build

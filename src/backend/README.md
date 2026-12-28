@@ -1,9 +1,3 @@
-# Backend Structure
+# Backend source
 
-Each folder in this directory corresponds to a specific feature. The functions defined in these folders will be used by the main `index.js` file to handle different functionalities.
-
-## Organization
-
-- Create a new folder for each feature
-- Place your feature-specific functions and logic inside the corresponding folder
-- Import and use these functions in the main `index.js` file
+The Luma service entry point is `src/index.ts`. The private service contract and request stages are documented in [`../../docs/LUMA.md`](../../docs/LUMA.md).
