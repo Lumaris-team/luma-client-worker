@@ -13,8 +13,8 @@ Le worker n’expose pas de route publique (`workers_dev: false`) et se joint un
 
 ## Contrat interne
 
-- `POST /turn`: `{ user_id, text, catalog }`; le catalogue initial contient toutes les D1 rattachées au compte client et les noms/descriptions de leurs tables seulement.
-- `POST /continue`: `{ user_id, turn_id, result }`; appelé après le choix de deux tables au maximum ou après une lecture allowlistée.
+- `POST /turn`: `{ user_id, text, catalog }`; le catalogue initial contient uniquement les noms et descriptions des D1 rattachées au compte client.
+- `POST /continue`: `{ user_id, turn_id, result }`; le worker principal l'appelle successivement après le choix des D1, des tables, puis après une lecture allowlistée.
 - `GET /history`, `POST /reset`: lecture et suppression de l’unique conversation.
 - `POST /record`: enregistre seulement une confirmation vocale générée après une proposition vérifiée.
 

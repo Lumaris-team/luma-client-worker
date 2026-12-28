@@ -6,9 +6,9 @@
 
 ## Protocole en deux temps
 
-1. `POST /turn` reçoit la demande et le catalogue complet des D1 du compte client. Le catalogue ne contient que les noms et descriptions des bases et tables.
-2. Luma choisit deux tables au maximum avec `type: inspect`.
-3. Le worker principal vérifie les noms dans `main-client-worker/src/backend/luma/catalog.ts` et renvoie seulement les descriptions des colonnes non sensibles de ces tables.
+1. `POST /turn` reçoit la demande et les noms/utilités des D1 accessibles, sans tables ni colonnes.
+2. Luma choisit jusqu'à deux bases avec `type: inspect_databases`. Le worker principal renvoie alors les noms/utilités des tables de ces seules bases.
+3. Luma choisit jusqu'à deux tables avec `type: inspect`. Après validation, le worker principal renvoie leurs colonnes non sensibles avec types et descriptions.
 4. Luma peut demander une lecture bornée; le worker principal choisit des colonnes allowlistées, paramètre les filtres SQL et limite le résultat à cinq lignes.
 5. Pour une écriture, le worker principal contrôle une allowlist de champs, demande l’avis d’un modèle IA distinct, puis présente la proposition à la personne. Seule sa confirmation explicite autorise l’UPDATE atomique.
 
