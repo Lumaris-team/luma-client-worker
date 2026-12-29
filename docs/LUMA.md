@@ -7,12 +7,14 @@
 ## Protocole de sélection progressive
 
 1. `POST /turn` reçoit la demande et les noms/utilités des D1 accessibles, sans tables ni colonnes.
-2. Luma choisit jusqu'à deux bases avec `type: inspect_databases`. Le worker principal renvoie alors les noms/utilités des tables de ces seules bases.
-3. Luma choisit jusqu'à deux tables avec `type: inspect`. Après validation, le worker principal renvoie leurs colonnes non sensibles avec types et descriptions.
-4. Luma peut demander une lecture bornée; le worker principal choisit des colonnes allowlistées, paramètre les filtres SQL et limite le résultat à cinq lignes.
-5. Pour une écriture, le worker principal contrôle une allowlist de champs, demande l’avis d’un modèle IA distinct, puis présente la proposition à la personne. Seule sa confirmation explicite autorise l’UPDATE atomique.
+2. Luma choisit les bases utiles avec `type: inspect_databases`. Le worker principal peut renvoyer le catalogue des douze bases maximum demandées, avec toutes leurs tables et descriptions.
+3. Luma choisit les tables utiles avec `type: inspect`. Après validation, le worker principal renvoie leurs colonnes non sensibles, types et descriptions. Cette étape sert aussi à expliquer précisément comment remplir une tâche, une évaluation ou un événement.
+4. Luma peut demander une lecture bornée; le worker principal choisit des colonnes allowlistées, paramètre les filtres SQL et limite le résultat à dix lignes. Toutes les D1 cataloguées sont lisibles, mais les états internes de Luma restent masqués.
+5. Pour une écriture, Luma produit `propose_update` ou `propose_create`. Le worker principal contrôle les champs, demande l’avis d’un modèle IA distinct, puis applique la politique choisie : `read_only`, `confirm_written`, `confirm_voice` ou `direct`. Les tâches et événements passent par l’API métier, les évaluations par `EdMarksFunction`, et le mode `direct` exécute automatiquement la confirmation après que la phrase d’action a été présentée; les autres modes attendent la confirmation correspondante.
 
-Le modèle ne reçoit jamais la chaîne SQL. Les suppressions, permissions, secrets, jetons et données d’authentification ne sont pas des commandes disponibles.
+Le modèle ne reçoit jamais la chaîne SQL. Les suppressions, permissions, secrets, jetons et données d’authentification ne sont pas des commandes disponibles, même en mode direct.
+
+Le niveau d’initiative `guided`, `balanced` ou `autonomous` indique si Luma doit demander les labels, méthodes et dates ou proposer des valeurs raisonnables. Il ne modifie jamais la politique d’écriture.
 
 ## Conversation et mémoire
 
