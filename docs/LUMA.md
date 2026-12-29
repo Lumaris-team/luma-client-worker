@@ -18,7 +18,8 @@ Le niveau d’initiative `guided`, `balanced` ou `autonomous` indique si Luma do
 
 ## Conversation et mémoire
 
-- `luma_messages` conserve une conversation unique sur le compte client. Le contexte récent est borné à six messages de 1 200 caractères; Vectorize peut rappeler au plus trois extraits de 500 caractères.
+- Les échanges affichables sont enregistrés dans le même Cloudflare AI Gateway que les chats Lumaris. Chaque nouvelle discussion reçoit un identifiant `luma-…`, est scannée avec le compte courant et l’interface ne propose que les dix plus récentes. Le site et les apps peuvent ouvrir l’une de ces discussions; au démarrage, seule la plus récente est rouverte automatiquement si son dernier message a moins de cinq heures.
+- `luma_messages` reste une mémoire de secours de l’instance. Vectorize peut rappeler au plus trois extraits de 500 caractères; le contexte conversationnel principal vient de Gateway.
 - `luma_turns` conserve l’état technique du tour en cours et est purgée après deux jours.
 - `luma_pending_actions` conserve une proposition pendant cinq minutes, puis les demandes expirées et anciennes sont purgées.
 - La remise à zéro efface les messages, étapes, demandes et vecteurs de la conversation.
@@ -29,6 +30,8 @@ Le niveau d’initiative `guided`, `balanced` ou `autonomous` indique si Luma do
 Le service d’IA partagé applique les priorités et AI Search configurés pour `ai.luma`. L’instruction de Luma demande une voix féminine, un format oral, des réponses de une à trois phrases et un booléen `show` dans chaque réponse finale. `show: false` est réservé aux confirmations brèves d’une action sans information complémentaire; ces réponses ne sont pas ajoutées à l’historique affichable. La vérification des changements passe par `ai.luma_guard` et échoue fermée si le modèle n’est pas distinct ou si sa réponse est invalide.
 
 Le worker ne reçoit que le texte transcrit. Le site utilise la reconnaissance vocale du navigateur, puis un enregistrement avec annulation d’écho et réduction de bruit suivi de Whisper en solution de repli. L’app iPhone utilise Speech et AVAudioEngine. L’audio brut n’est pas écrit dans `luma_data`; seuls les textes transcrits et les réponses sont enregistrés dans la conversation.
+
+La lecture vocale est activée par la sortie audio courante de chaque plateforme. Luma ne lit ni ne modifie le volume de l’appareil; le système reste le seul endroit où ce niveau est contrôlé.
 
 ## Déploiement
 
