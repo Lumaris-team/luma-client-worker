@@ -65,6 +65,119 @@ async function model(env: Env, userId: string, prompt: string, maxTokens = 700, 
   };
 }
 
+// Parent conversations are intentionally stateless. This path calls Workers AI
+// directly without the AI Gateway conversation metadata, D1 history, or Vectorize.
+const PARENT_READ_ONLY_RULES = `${SYSTEM}\n\nMODE PARENT STRICTEMENT LECTURE SEULE : tu peux seulement demander des lectures des bases listées. Ne propose jamais propose_create ni propose_update, ne demande jamais de confirmation d’écriture. Si la demande implique un changement, explique brièvement que Luma en mode parent ne peut rien modifier. Retourne un unique objet JSON avec show. Cette discussion est éphémère : ne crée aucun identifiant de conversation.`;
+
+async function statelessModel(env: Env, prompt: string) {
+  const ai: any = env.AI;
+  const response: any = await ai.run("@cf/openai/gpt-oss-20b", {
+    messages: [
+      { role: "system", content: PARENT_READ_ONLY_RULES },
+      { role: "user", content: prompt },
+    ],
+    max_tokens: 700,
+  });
+  const message = response?.choices?.[0]?.message;
+  const raw = String(message?.content || message?.reasoning_content || response?.response || response?.result || "");
+  return parseAction(raw);
+}
+
+async function parentTurn(env: Env, body: any) {
+  const text = typeof body?.text === "string" ? body.text.trim() : "";
+  const catalog = Array.isArray(body?.catalog) ? body.catalog.slice(0, 8).map((item: any) => ({
+    database: clipped(item?.database, 80), description: clipped(item?.description, 220),
+  })) : [];
+  if (!text || text.length > 5000 || !catalog.length) return json({ error: "invalid_turn" }, 400);
+  const action = await statelessModel(env, `INVENTAIRE D1 AUTORISÉ :\n${JSON.stringify(catalog)}\n\nDEMANDE DU PARENT :\n${text}`);
+  if (action.type === "propose_create" || action.type === "propose_update") {
+    return json({ type: "answer", text: "En mode parent, je peux consulter les informations, mais je ne peux rien modifier.", show: true });
+  }
+  if (action.type === "inspect_databases") {
+    const databases = Array.isArray(action.databases) ? action.databases.slice(0, 8).map((name: unknown) => clipped(name, 80)) : [];
+    return json({ type: "inspect_databases", databases, speech: clipped(action.speech || "Je regarde les informations utiles.", 220) });
+  }
+  return json({ type: "answer", text: clipped(action.text || "Je n’ai pas pu répondre pour le moment.", 1800), show: action.show !== false });
+}
+
+async function parentContinue(env: Env, body: any) {
+  const text = typeof body?.text === "string" ? body.text.trim() : "";
+  const previous = body?.previous && typeof body.previous === "object" ? body.previous : {};
+  const result = body?.result && typeof body.result === "object" ? body.result : {};
+  if (!text || text.length > 5000 || JSON.stringify(result).length > 18000) return json({ error: "invalid_turn" }, 400);
+  const prompt = `DEMANDE DU PARENT :\n${text}\n\nACTION DE LECTURE PRÉCÉDENTE :\n${JSON.stringify(previous).slice(0, 4000)}\n\nRÉSULTAT DE LECTURE FOURNI PAR LE SERVEUR :\n${JSON.stringify(result).slice(0, 18000)}\n\nPoursuis le protocole en lecture seule. Si une autre table est nécessaire, demande-la avec inspect. Si les données suffisent, réponds brièvement avec type answer et show.`;
+  const action = await statelessModel(env, prompt);
+  if (action.type === "propose_create" || action.type === "propose_update") {
+    return json({ type: "answer", text: "En mode parent, je peux consulter les informations, mais je ne peux rien modifier.", show: true });
+  }
+  if (action.type === "inspect_databases") {
+    const databases = Array.isArray(action.databases) ? action.databases.slice(0, 8).map((name: unknown) => clipped(name, 80)) : [];
+    return json({ type: "inspect_databases", databases, speech: clipped(action.speech || "Je regarde les informations utiles.", 220) });
+  }
+  if (action.type === "inspect") {
+    const tables = Array.isArray(action.tables) ? action.tables.slice(0, 12) : [];
+    return json({ ...action, type: "inspect", tables, speech: clipped(action.speech || "Je consulte ces informations.", 220) });
+  }
+  if (action.type === "read") return json({ ...action, type: "read", speech: clipped(action.speech || "Je vérifie les informations.", 220) });
+  return json({ type: "answer", text: clipped(action.text || "Je n’ai pas pu répondre pour le moment.", 1800), show: action.show !== false });
+}
+
+async function synthesizeSpeech(env: Env, body: any) {
+  const text = typeof body?.text === "string" ? body.text.trim() : "";
+  if (!text || text.length > 2000) return json({ error: "invalid_speech" }, 400);
+  // Hélène is the one fixed French female voice for every Lumaris client.
+  // The text and generated audio are returned only to this request; this route
+  // does not write speech content or audio to D1, Vectorize, or Gateway logs.
+  const ai: any = env.AI;
+  const result: any = await ai.run("inworld/tts-2", {
+    text,
+    voice_id: "Hélène",
+    output_format: "mp3",
+    timestamp_type: "none",
+    speaking_rate: 0.96,
+    temperature: 0.65,
+  });
+  let audio = typeof result?.audio === "string" ? result.audio : String(result?.result?.audio || "");
+  let mime = "audio/mpeg";
+  if (/^https:\/\//i.test(audio)) {
+    const url = new URL(audio);
+    if (!url.hostname.endsWith(".r2.dev") || url.username || url.password || url.port) return json({ error: "speech_unavailable" }, 503);
+    const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(15_000) });
+    if (!response.ok) return json({ error: "speech_unavailable" }, 503);
+    const length = Number(response.headers.get("content-length"));
+    if (Number.isFinite(length) && length > 12_000_000) return json({ error: "speech_unavailable" }, 503);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (!bytes.length || bytes.length > 12_000_000) return json({ error: "speech_unavailable" }, 503);
+    let binary = "";
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    }
+    audio = btoa(binary);
+    const contentType = response.headers.get("content-type")?.split(";")[0]?.trim();
+    if (contentType?.startsWith("audio/")) mime = contentType;
+  } else {
+    audio = audio.replace(/^data:audio\/[a-z0-9.+-]+;base64,/i, "");
+  }
+  if (!audio || audio.length > 16_000_000) return json({ error: "speech_unavailable" }, 503);
+  return json({ audio, mime, voice: "luma-helene-fr" });
+}
+
+async function transcribeSpeech(env: Env, body: any) {
+  const audio = typeof body?.audio === "string" ? body.audio : "";
+  if (!audio || audio.length > 15_000_000) return json({ error: "invalid_audio" }, 413);
+  const language = /^[a-z]{2}$/i.test(String(body?.lang || "fr")) ? String(body?.lang || "fr").toLowerCase() : "fr";
+  const ai: any = env.AI;
+  const result: any = await ai.run("@cf/openai/whisper-large-v3-turbo", {
+    audio,
+    task: "transcribe",
+    language,
+    vad_filter: true,
+    condition_on_previous_text: false,
+    initial_prompt: "Lumaris, Luma, ÉcoleDirecte, matières, devoirs, planning et notes scolaires.",
+  });
+  return json({ text: String(result?.text || "").trim() });
+}
+
 async function history(env: Env) {
   const rows = await env.LUMA_DB.prepare(
     "SELECT role, content FROM luma_messages WHERE role IN ('user','assistant') ORDER BY created_at DESC LIMIT 6"
@@ -220,6 +333,10 @@ export default {
       const body: any = await request.json().catch(() => ({}));
       if (path === "/turn") return await runTurn(env, body);
       if (path === "/continue") return await continueTurn(env, body);
+      if (path === "/parent-turn") return await parentTurn(env, body);
+      if (path === "/parent-continue") return await parentContinue(env, body);
+      if (path === "/speak") return await synthesizeSpeech(env, body);
+      if (path === "/transcribe") return await transcribeSpeech(env, body);
       if (path === "/record" && body?.role === "assistant" && typeof body?.text === "string") {
         await saveMessage(env, "assistant", body.text, true);
         return json({ ok: true });
