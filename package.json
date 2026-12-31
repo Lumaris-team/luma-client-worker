@@ -10,9 +10,9 @@
     "build": "wrangler deploy --dry-run"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261217.1",
+    "@cloudflare/workers-types": "^5.20261229.1",
     "typescript": "^7.1.2",
-    "wrangler": "^4.176.2"
+    "wrangler": "^4.177.0"
   },
   "description": "Private Cloudflare service worker for Lumaris voice assistant Luma.",
   "packageManager": "npm@11.16.0",

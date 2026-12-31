@@ -1,3 +1,5 @@
+import { logError, errMsg } from "./log.js";
+
 type Env = {
   LUMA_DB: D1Database;
   AI_CLIENT: Fetcher;
@@ -343,7 +345,8 @@ export default {
       }
       return json({ error: "not_found" }, 404);
     } catch (error) {
-      return json({ error: error instanceof Error ? error.message : "luma_unavailable" }, 503);
+      logError("luma.request.error", { path, error: errMsg(error) });
+      return json({ error: "luma_unavailable" }, 503);
     }
   },
 };
