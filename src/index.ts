@@ -144,7 +144,7 @@ async function synthesizeSpeech(env: Env, body: any) {
   if (/^https:\/\//i.test(audio)) {
     const url = new URL(audio);
     if (!url.hostname.endsWith(".r2.dev") || url.username || url.password || url.port) return json({ error: "speech_unavailable" }, 503);
-    const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(15_000) });
+    const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(15_000) });
     if (!response.ok) return json({ error: "speech_unavailable" }, 503);
     const length = Number(response.headers.get("content-length"));
     if (Number.isFinite(length) && length > 12_000_000) return json({ error: "speech_unavailable" }, 503);
