@@ -1,4 +1,4 @@
-import { logError, errMsg } from "./log.js";
+import { logError, logWarn, errMsg } from "./log.js";
 
 type Env = {
   LUMA_DB: D1Database;
@@ -162,6 +162,27 @@ async function synthesizeSpeech(env: Env, body: any) {
   }
   if (!audio || audio.length > 16_000_000) return json({ error: "speech_unavailable" }, 503);
   return json({ audio, mime, voice: "luma-helene-fr" });
+}
+
+// inworld/tts-2 is billed with AI Gateway credits. Without credits every call
+// fails, so remember the failure briefly instead of retrying on each sentence.
+let hostedVoiceDownUntil = 0;
+async function speakRoute(env: Env, body: any) {
+  // The website reads the text with the browser voice when no audio comes
+  // back. Native apps do not send this flag and keep the previous error.
+  const unavailable = () => body?.fallback === true
+    ? json({ audio: "", fallback: "browser" })
+    : json({ error: "speech_unavailable" }, 503);
+  if (Date.now() < hostedVoiceDownUntil) return unavailable();
+  try {
+    const response = await synthesizeSpeech(env, body);
+    if (response.status !== 503) return response;
+    logWarn("luma.speech.unavailable", { error: "invalid_audio_result" });
+  } catch (error) {
+    logWarn("luma.speech.unavailable", { error: errMsg(error) });
+  }
+  hostedVoiceDownUntil = Date.now() + 10 * 60_000;
+  return unavailable();
 }
 
 async function transcribeSpeech(env: Env, body: any) {
@@ -337,7 +358,7 @@ export default {
       if (path === "/continue") return await continueTurn(env, body);
       if (path === "/parent-turn") return await parentTurn(env, body);
       if (path === "/parent-continue") return await parentContinue(env, body);
-      if (path === "/speak") return await synthesizeSpeech(env, body);
+      if (path === "/speak") return await speakRoute(env, body);
       if (path === "/transcribe") return await transcribeSpeech(env, body);
       if (path === "/record" && body?.role === "assistant" && typeof body?.text === "string") {
         await saveMessage(env, "assistant", body.text, true);
