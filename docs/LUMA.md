@@ -2,7 +2,7 @@
 
 ## Rôle
 
-`luma-client-worker` est un service privé lié à `main-client-worker` par `LUMA_CLIENT`. Il orchestre une conversation courte en français, sélectionne les données nécessaires et conserve les messages dans la D1 `luma_data` de l’instance.
+`luma-client-worker` est un service privé lié à `main-client-worker` par `LUMA_CLIENT`. Il orchestre une conversation courte en français, sélectionne les données nécessaires et envoie l’échange terminé à l’AI Gateway. Il ne garde aucun message.
 
 ## Protocole de sélection progressive
 
@@ -20,18 +20,20 @@ Le niveau d’initiative `guided`, `balanced` ou `autonomous` indique si Luma do
 
 ## Conversation et mémoire
 
-- Les échanges affichables sont enregistrés dans le même Cloudflare AI Gateway que les chats Lumaris. Chaque nouvelle discussion reçoit un identifiant `luma-…`, est scannée avec le compte courant et l’interface ne propose que les dix plus récentes. Le site et les apps peuvent ouvrir l’une de ces discussions; au démarrage, seule la plus récente est rouverte automatiquement si son dernier message a moins de cinq heures.
-- `luma_messages` reste une mémoire de secours de l’instance. Vectorize peut rappeler au plus trois extraits de 500 caractères; le contexte conversationnel principal vient de Gateway.
-- `luma_turns` conserve l’état technique du tour en cours et est purgée après deux jours.
-- `luma_pending_actions` conserve une proposition pendant cinq minutes, puis les demandes expirées et anciennes sont purgées.
-- La remise à zéro efface les messages, étapes, demandes et vecteurs de la conversation.
-- `lumaris-luma` utilise BGE-M3 avec 1 024 dimensions, métrique cosine. Chaque compte Cloudflare client reçoit son propre index par `update-client-account`.
+- L’AI Gateway est le seul endroit où les discussions sont gardées. Les étapes internes (choix des bases, des tables, lectures) n’y sont jamais journalisées comme des messages.
+- Rien n’est gardé entre deux étapes : `main-client-worker` renvoie à chaque appel la question, l’action précédente et le contexte. `turn_id` contient seulement l’identifiant de la discussion, précédé de `n` (nouvelle) ou `c` (suite).
+- Pour les questions de suite, la page ou l’app envoie ses huit derniers messages (`recent`). Sinon, ils sont relus dans la Gateway.
+- Chaque discussion reçoit un identifiant `luma-…` et porte le début de sa première question. La Gateway publie ses logs avec un léger retard : une discussion toute neuve peut manquer un instant dans la liste. L’interface propose les dix plus récentes; au démarrage, la dernière est rouverte si elle a moins de cinq heures.
+- `luma_pending_actions` contient la modification qui attend une confirmation, valable cinq minutes. Les lignes traitées ou expirées sont effacées à la question suivante.
+- `luma_turns`, `luma_messages` et l’index `lumaris-luma` ne reçoivent plus rien. Leur ancien contenu est effacé à la première question.
 
 ## IA et voix
 
 Le service d’IA partagé applique les priorités et AI Search configurés pour `ai.luma`. L’instruction de Luma demande une voix féminine, un format oral, des réponses de une à trois phrases et un booléen `show` dans chaque réponse finale. `show: false` est réservé aux confirmations brèves d’une action sans information complémentaire; ces réponses ne sont pas ajoutées à l’historique affichable. La vérification des changements passe par `ai.luma_guard` et échoue fermée si le modèle n’est pas distinct ou si sa réponse est invalide.
 
-Le worker ne reçoit que le texte transcrit. Le site utilise la reconnaissance vocale du navigateur, puis un enregistrement avec annulation d’écho et réduction de bruit suivi de Whisper en solution de repli. L’app iPhone utilise Speech et AVAudioEngine. L’audio brut n’est pas écrit dans `luma_data`; seuls les textes transcrits et les réponses sont enregistrés dans la conversation.
+Le worker ne reçoit que le texte transcrit. Le site utilise la reconnaissance vocale du navigateur, puis un enregistrement avec annulation d’écho et réduction de bruit suivi de Whisper en solution de repli. L’app iPhone utilise Speech et AVAudioEngine. L’audio brut n’est jamais enregistré; seuls les textes transcrits et les réponses vont dans la Gateway.
+
+Luma a une seule voix sur toutes les plateformes : Gemini TTS, voix Sulafat, produite par `POST /speech` de `ai-client-worker` avec la clé Gemini du compte. Sans clé, le site peut utiliser la voix du navigateur; dès que la voix de Luma a fonctionné une fois sur un appareil, elle n’est plus jamais remplacée par une autre et une réponse impossible à lire reste affichée. La première phrase (« Je vais analyser tes notes, un instant. ») est choisie par l’appareil, gardée en cache et dite pendant que la demande est déjà partie.
 
 La lecture vocale est activée par la sortie audio courante de chaque plateforme. Luma ne lit ni ne modifie le volume de l’appareil; le système reste le seul endroit où ce niveau est contrôlé.
 
