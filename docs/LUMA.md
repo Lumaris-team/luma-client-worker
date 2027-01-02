@@ -33,7 +33,7 @@ Le service d’IA partagé applique les priorités et AI Search configurés pour
 
 Le worker ne reçoit que le texte transcrit. Le site utilise la reconnaissance vocale du navigateur, puis un enregistrement avec annulation d’écho et réduction de bruit suivi de Whisper en solution de repli. L’app iPhone utilise Speech et AVAudioEngine. L’audio brut n’est jamais enregistré; seuls les textes transcrits et les réponses vont dans la Gateway.
 
-Luma a une seule voix sur toutes les plateformes : Gemini TTS, voix Sulafat, produite par `POST /speech` de `ai-client-worker` avec la clé Gemini du compte. Sans clé, le site peut utiliser la voix du navigateur; dès que la voix de Luma a fonctionné une fois sur un appareil, elle n’est plus jamais remplacée par une autre et une réponse impossible à lire reste affichée. La première phrase (« Je vais analyser tes notes, un instant. ») est choisie par l’appareil, gardée en cache et dite pendant que la demande est déjà partie.
+La synthèse vocale de Luma est locale à chaque appareil; le texte et l’audio ne passent pas par Gemini et ne consomment pas de quota de génération vocale. Les applications natives choisissent une voix française installée dans le moteur du système. Le site utilise sa voix Piper locale quand elle est prise en charge, puis la synthèse du navigateur. Les phrases d’annonce sont préparées sur l’appareil pendant que la demande de réponse est déjà partie. Les appels historiques `/speak` ont été retirés; la transcription entrante reste distincte et peut utiliser un service IA configuré.
 
 La lecture vocale est activée par la sortie audio courante de chaque plateforme. Luma ne lit ni ne modifie le volume de l’appareil; le système reste le seul endroit où ce niveau est contrôlé.
 

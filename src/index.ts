@@ -194,46 +194,6 @@ async function parentContinue(env: Env, body: any) {
   return json({ type: "answer", text: clipped(action.text || "Je n’ai pas pu répondre pour le moment.", 1800), show: action.show !== false });
 }
 
-async function synthesizeSpeech(env: Env, body: any) {
-  const text = typeof body?.text === "string" ? body.text.trim() : "";
-  if (!text || text.length > 2000) return json({ error: "invalid_speech" }, 400);
-  // One voice for every Lumaris client, produced by ai-client-worker with the
-  // account's Gemini key. Neither the text nor the audio is stored.
-  const response = await env.AI_CLIENT.fetch(new Request("https://ai.internal/speech", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ text }),
-  }));
-  const result: any = await response.json().catch(() => ({}));
-  if (!response.ok || typeof result?.audio !== "string" || !result.audio) return json({ error: result?.error || "speech_unavailable" }, 503);
-  return json({ audio: result.audio, mime: result.mime || "audio/wav", voice: "luma" });
-}
-
-// Remember a failure briefly (quota reached, missing key) instead of retrying
-// on each sentence.
-let hostedVoiceDownUntil = 0;
-let hostedVoiceReason = "speech_unavailable";
-async function speakRoute(env: Env, body: any) {
-  // The website reads the text with the browser voice when no audio comes
-  // back. Native apps do not send this flag and keep the previous error.
-  const unavailable = () => body?.fallback === true
-    ? json({ audio: "", fallback: "browser", reason: hostedVoiceReason })
-    : json({ error: "speech_unavailable" }, 503);
-  if (Date.now() < hostedVoiceDownUntil) return unavailable();
-  try {
-    const response = await synthesizeSpeech(env, body);
-    if (response.status !== 503) return response;
-    const failure: any = await response.json().catch(() => ({}));
-    hostedVoiceReason = String(failure?.error || "speech_unavailable").slice(0, 60);
-    logWarn("luma.speech.unavailable", { error: hostedVoiceReason });
-  } catch (error) {
-    hostedVoiceReason = "speech_unavailable";
-    logWarn("luma.speech.unavailable", { error: errMsg(error) });
-  }
-  hostedVoiceDownUntil = Date.now() + 60_000;
-  return unavailable();
-}
-
 async function transcribeSpeech(env: Env, body: any) {
   const audio = typeof body?.audio === "string" ? body.audio : "";
   if (!audio || audio.length > 15_000_000) return json({ error: "invalid_audio" }, 413);
@@ -355,7 +315,6 @@ export default {
       if (path === "/continue") return await continueTurn(env, ctx, body);
       if (path === "/parent-turn") return await parentTurn(env, body);
       if (path === "/parent-continue") return await parentContinue(env, body);
-      if (path === "/speak") return await speakRoute(env, body);
       if (path === "/transcribe") return await transcribeSpeech(env, body);
       if (path === "/record") {
         const turn = readTurn(body);
